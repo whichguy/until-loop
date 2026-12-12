@@ -18,7 +18,7 @@ from pathlib import Path, PurePosixPath
 from typing import Dict, List, NamedTuple, Optional, Sequence, Tuple
 
 
-VERSION = "0.12.1"
+VERSION = "0.12.2"
 REPOSITORY_URL = "https://github.com/whichguy/until-loop"
 RUNTIME_SCRIPTS = (
     "scripts/until_loop_ephemeral.py",

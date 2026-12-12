@@ -83,5 +83,10 @@ OK, `PASS=11 FAIL=0`.
   gates; it would not run Claude's `Stop` adapter (that guard exits under Grok).
 - Cursor sees this plugin through Claude Code's imported copy; it now gets
   only Claude's entries. Not probed.
-- Not released. Installed hosts keep 0.10.1 until a release bumps the version,
-  skill-craft's `catalog/external-plugins.json` pin moves, and the hosts refresh.
+- ~~Not released.~~ Superseded 2026-12-12: the owner approved merging and
+  pushing. Released as 0.12.2 (version bump in `SKILL.md`, `README.md`,
+  `docs/PUBLISHING.md`, `scripts/sync_plugin_views.py`, and the generated
+  manifests; tag `v0.12.2`). skill-craft's catalog entry now follows `main`
+  with no pin (skill-craft `docs/external-plugins-journal.md`), so hosts take
+  0.12.2 after a skill-craft release and a host refresh. Claude moves an
+  installed copy only when this version changes.
