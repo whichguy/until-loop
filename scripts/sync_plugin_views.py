@@ -54,6 +54,7 @@ def source_mappings() -> Dict[str, Dict[str, str]]:
         "skills/until-loop/SKILL.md": "SKILL.md",
         "skills/until-loop/agents/openai.yaml": "agents/openai.yaml",
         "hooks/codex.json": "hooks/codex.json",
+        "hooks/grok.json": "hooks/grok.json",
         "hooks/hooks.json": "hooks/hooks.json",
     }
     for source in RUNTIME_SCRIPTS + RUNTIME_REFERENCES:
@@ -67,8 +68,8 @@ DESCRIPTION = (
 )
 
 
-def metadata(name: str) -> Tuple[dict, dict]:
-    """Return Claude and Codex manifests for the self-contained plugin."""
+def metadata(name: str) -> Tuple[dict, dict, dict]:
+    """Return Claude, Codex and Grok manifests for the self-contained plugin."""
     if name != "until-loop":
         raise PackagingError("unknown plugin: {}".format(name))
     common = {
@@ -96,10 +97,17 @@ def metadata(name: str) -> Tuple[dict, dict]:
     codex["skills"] = "./skills/"
     codex["hooks"] = "./hooks/codex.json"
     codex["interface"] = codex_interface
-    # Claude discovers skills conventionally.  Keep this manifest to fields
-    # supported by Claude's plugin format; Codex-specific interface metadata
-    # belongs only in its companion manifest.
-    return common, codex
+    # Grok reads .grok-plugin/plugin.json before .claude-plugin/plugin.json,
+    # and a manifest "hooks" path replaces its default hooks/hooks.json (probed
+    # on Grok 1.0.106).  Grok's recovery gates therefore live only in
+    # hooks/grok.json, and Claude, which always loads hooks/hooks.json, never
+    # starts a process for a Grok-only event such as every PreToolUse.
+    grok = dict(common)
+    grok["hooks"] = "./hooks/grok.json"
+    # Claude discovers skills and hooks/hooks.json conventionally.  Keep this
+    # manifest to fields supported by Claude's plugin format; Codex-specific
+    # interface metadata belongs only in its companion manifest.
+    return common, codex, grok
 
 
 def manifest_bytes(value: dict) -> bytes:
@@ -138,12 +146,15 @@ def expected_views(root: Optional[Path] = None) -> Dict[str, Dict[str, PlannedFi
             destination: checked_source(root, source)
             for destination, source in mapping.items()
         }
-        claude, codex = metadata(name)
+        claude, codex, grok = metadata(name)
         files[".claude-plugin/plugin.json"] = PlannedFile(
             manifest_bytes(claude), 0o644, None
         )
         files[".codex-plugin/plugin.json"] = PlannedFile(
             manifest_bytes(codex), 0o644, None
+        )
+        files[".grok-plugin/plugin.json"] = PlannedFile(
+            manifest_bytes(grok), 0o644, None
         )
         views[name] = files
     return views

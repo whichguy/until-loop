@@ -242,7 +242,8 @@ GROK_EVENTS = {
 def recover_grok(event: object, environ: Mapping[str, str] | None = None) -> dict | None:
     environment = dict(os.environ if environ is None else environ)
     native_event = environment.get("GROK_HOOK_EVENT")
-    # hooks.json is also loaded by Claude. An inherited GROK_SESSION_ID alone
+    # Only Grok loads hooks/grok.json, but a host may still inherit Grok's
+    # variables. An inherited GROK_SESSION_ID alone
     # never selects this adapter, and the native event must match its payload.
     if native_event not in GROK_EVENTS:
         return None

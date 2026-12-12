@@ -122,6 +122,9 @@ def _hook_command(package: Path, host: str, event_name: str) -> tuple[str, str]:
     if host == "codex":
         data = json.loads((package / "hooks" / "codex.json").read_text(encoding="utf-8"))
         root_var = "PLUGIN_ROOT"
+    elif host == "grok":
+        data = json.loads((package / "hooks" / "grok.json").read_text(encoding="utf-8"))
+        root_var = "CLAUDE_PLUGIN_ROOT"
     else:
         data = json.loads((package / "hooks" / "hooks.json").read_text(encoding="utf-8"))
         root_var = "CLAUDE_PLUGIN_ROOT"

@@ -149,6 +149,12 @@ class RecoveryPackagingTests(unittest.TestCase):
             hook_file = self.package / "hooks" / "codex.json"
             root_variable = "PLUGIN_ROOT"
             quoted_root = '"$PLUGIN_ROOT/skills/until-loop/scripts/until_loop_recover.py"'
+        elif host == "grok":
+            manifest = json.loads((self.package / ".grok-plugin" / "plugin.json").read_text(encoding="utf-8"))
+            self.assertEqual(manifest["hooks"], "./hooks/grok.json")
+            hook_file = self.package / "hooks" / "grok.json"
+            root_variable = "CLAUDE_PLUGIN_ROOT"
+            quoted_root = '"${CLAUDE_PLUGIN_ROOT}/skills/until-loop/scripts/until_loop_recover.py"'
         else:
             hook_file = self.package / "hooks" / "hooks.json"
             root_variable = "CLAUDE_PLUGIN_ROOT"
@@ -165,6 +171,10 @@ class RecoveryPackagingTests(unittest.TestCase):
                 if any("--host claude" in command for command in self.commands_in(entries))
             }
             self.assertEqual({"SessionStart", "Stop"}, claude_events)
+            self.assertEqual({"SessionStart", "Stop"}, set(hook_document["hooks"]))
+            self.assertEqual(
+                [c for c in self.commands_in(hook_document) if "--host claude" not in c], []
+            )
         else:
             self.assertEqual(
                 {"SessionStart", "PreCompact", "PostCompact", "PreToolUse", "Stop"},
@@ -371,6 +381,99 @@ class RecoveryPackagingTests(unittest.TestCase):
         self.assertIn(str(relocated_runtime), " ".join(packet["done_argv"]))
         self.assertNotIn(str(RUNTIME), " ".join(packet["done_argv"]))
         self.assertEqual(list(self.package.rglob("__pycache__")), [])
+
+    # How each host picks this plugin's hook file.  Claude Code always loads
+    # hooks/hooks.json and adds any file its .claude-plugin manifest names.
+    # Grok 1.0.106 reads the first of .grok-plugin, .claude-plugin and
+    # .cursor-plugin plugin.json; a "hooks" path there replaces the default
+    # hooks/hooks.json (probed 2026-12-12 with a two-file plugin: only the
+    # manifest's file ran, for SessionStart and Stop).
+    GROK_MANIFEST_ORDER = (".grok-plugin", ".claude-plugin", ".cursor-plugin")
+
+    def loaded_hook_files(self, host):
+        if host == "claude":
+            files = [self.package / "hooks" / "hooks.json"]
+            manifest = json.loads((self.package / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+            if "hooks" in manifest:
+                files.append(self.package / manifest["hooks"])
+            return files
+        for folder in self.GROK_MANIFEST_ORDER:
+            manifest_file = self.package / folder / "plugin.json"
+            if manifest_file.is_file():
+                manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
+                if "hooks" in manifest:
+                    return [self.package / manifest["hooks"]]
+                break
+        return [self.package / "hooks" / "hooks.json"]
+
+    def test_each_host_loads_only_its_own_recovery_hooks(self):
+        loaded = {}
+        for host in ("claude", "grok"):
+            events = {}
+            for hook_file in self.loaded_hook_files(host):
+                document = json.loads(hook_file.read_text(encoding="utf-8"))
+                for name, entries in document["hooks"].items():
+                    events.setdefault(name, []).extend(self.commands_in(entries))
+            loaded[host] = events
+
+        # Claude starts no process for Grok's gates: no PreToolUse, PreCompact
+        # or PostCompact entry exists, and every command it loads is Claude's.
+        claude = loaded["claude"]
+        self.assertEqual({"SessionStart", "Stop"}, set(claude))
+        for name, commands in claude.items():
+            with self.subTest(host="claude", event=name):
+                self.assertEqual(len(commands), 1)
+                self.assertIn("--host claude", commands[0])
+                self.assertNotIn("--host grok", commands[0])
+
+        # Grok still gets all five recovery gates, and nothing of Claude's.
+        grok = loaded["grok"]
+        self.assertEqual(
+            self.loaded_hook_files("grok"), [self.package / "hooks" / "grok.json"]
+        )
+        self.assertEqual(
+            {"SessionStart", "PreCompact", "PostCompact", "PreToolUse", "Stop"}, set(grok)
+        )
+        for name, commands in grok.items():
+            with self.subTest(host="grok", event=name):
+                self.assertEqual(len(commands), 1)
+                self.assertIn("--host grok", commands[0])
+                self.assertNotIn("--host claude", commands[0])
+
+        # Each file stays inert if the other host ever loads it: a Grok gate
+        # exits before starting Python without GROK_HOOK_EVENT, and Claude's
+        # Stop exits before Python with it.  A stand-in python3 first on PATH
+        # records any start, so a silent adapter cannot pass for the guard.
+        fake_bin = self.root / "fake bin"
+        fake_bin.mkdir()
+        started = self.root / "python started"
+        fake_python = fake_bin / "python3"
+        fake_python.write_text('#!/bin/sh\necho "$@" >> "$UNTIL_LOOP_TEST_STARTED"\n')
+        os.chmod(fake_python, 0o755)
+        base = {**self.environment, "CLAUDE_PLUGIN_ROOT": str(self.package),
+                "PATH": str(fake_bin) + os.pathsep + self.environment["PATH"],
+                "UNTIL_LOOP_TEST_STARTED": str(started)}
+        base.pop("GROK_HOOK_EVENT", None)
+        inert = [(command, base) for name in sorted(grok) for command in grok[name]]
+        inert += [(command, {**base, "GROK_HOOK_EVENT": "stop"}) for command in claude["Stop"]]
+        for command, environment in inert:
+            with self.subTest(inert=command):
+                result = self.run_command(["/bin/sh", "-c", command], payload={},
+                                          environment=environment, cwd=self.foreign_cwd)
+                self.assertEqual(result.returncode, 0, result.stderr.decode(errors="replace"))
+                self.assertFalse(started.exists(), "a guarded command started python3")
+        # The same stand-in does start for each host's own events, so the
+        # check above can observe a start.
+        own = [(command, {**base, "GROK_HOOK_EVENT": "pre_tool_use"}) for command in grok["PreToolUse"]]
+        own += [(command, base) for name in sorted(claude) for command in claude[name]]
+        for command, environment in own:
+            with self.subTest(own=command):
+                if started.exists():
+                    started.unlink()
+                result = self.run_command(["/bin/sh", "-c", command], payload={},
+                                          environment=environment, cwd=self.foreign_cwd)
+                self.assertEqual(result.returncode, 0, result.stderr.decode(errors="replace"))
+                self.assertTrue(started.exists(), "the host's own command did not start python3")
 
     def test_generated_stop_hooks_work_after_relocation(self):
         for host in ("codex", "claude"):

@@ -208,9 +208,10 @@ reconstructed; checkpoint important facts before nesting. A terminal child's
 parent action.
 
 Codex selects `hooks/codex.json` (`SessionStart` recovery and bounded `Stop` guard);
-the `hooks/hooks.json` file contains Claude's `SessionStart` and guarded `Stop` entries
-plus Grok's guarded hook entries. The guard leaves Claude's path untouched when
-`GROK_HOOK_EVENT` is absent, and Grok accepts the plugin root alias used by Claude's loader. Codex plugin hooks require review and trust;
+Claude loads `hooks/hooks.json`, which holds only Claude's `SessionStart` and guarded `Stop`
+entries; Grok's manifest (`.grok-plugin/plugin.json`) selects `hooks/grok.json`, which holds
+only Grok's guarded entries, so Claude starts no process for Grok's gates. Each guard also keeps
+its command inert if the other host loads it, and Grok accepts the plugin root alias used by Claude's loader. Codex plugin hooks require review and trust;
 a source skill symlink or copied card does not autoload them. A missing state
 file is not recreated. A fork receives a warning not to use callbacks copied
 from its source on hosts with a fork event. `clear` is not a recovery matcher;

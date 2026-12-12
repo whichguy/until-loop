@@ -424,7 +424,7 @@ class PluginPackagingTests(unittest.TestCase):
                 self.assertFalse(any(path.is_symlink() for path in plugin.rglob("*")))
                 for destination, source in mapping.items():
                     self.assertEqual((plugin / destination).read_bytes(), (ROOT / source).read_bytes())
-                for host in (".claude-plugin", ".codex-plugin"):
+                for host in (".claude-plugin", ".codex-plugin", ".grok-plugin"):
                     manifest = json.loads((plugin / host / "plugin.json").read_text())
                     self.assertEqual(manifest["name"], name)
                     self.assertEqual(manifest["version"], PACKAGING.VERSION)

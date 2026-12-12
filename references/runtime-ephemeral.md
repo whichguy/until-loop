@@ -266,9 +266,12 @@ reach the gate. Do not supply your own successor, count or terminal decision.
 ## Automatic host recovery and manual fallback
 
 The generated plugin has three host paths. `hooks/codex.json` is selected by
-the Codex manifest. `hooks/hooks.json` keeps Claude's `SessionStart` entry and
-adds guarded Grok entries; they run the Grok adapter only when
-`GROK_HOOK_EVENT` is present. The Grok command also accepts the
+the Codex manifest. Claude loads `hooks/hooks.json`, which holds only Claude's
+`SessionStart` and `Stop` entries. Grok reads `.grok-plugin/plugin.json` before
+the Claude manifest, and its `hooks` path selects `hooks/grok.json` in place of
+the default file, so Claude never starts a process for Grok's gates. Grok
+commands still run the adapter only when `GROK_HOOK_EVENT` is present, and
+Claude's `Stop` only when it is absent. The Grok command also accepts the
 `CLAUDE_PLUGIN_ROOT` alias used by that loader. All hook commands have a
 10-second timeout.
 

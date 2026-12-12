@@ -1,0 +1,18 @@
+{
+  "name": "until-loop",
+  "version": "0.12.1",
+  "description": "Interpret natural-language work and evidence-based exit conditions with a private callback state file and LLM judgment.",
+  "author": {
+    "name": "whichguy",
+    "url": "https://github.com/whichguy"
+  },
+  "homepage": "https://github.com/whichguy/until-loop",
+  "repository": "https://github.com/whichguy/until-loop",
+  "license": "MIT",
+  "keywords": [
+    "until-loop",
+    "ephemeral-callback",
+    "evidence-based"
+  ],
+  "hooks": "./hooks/grok.json"
+}

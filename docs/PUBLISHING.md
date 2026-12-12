@@ -45,7 +45,8 @@ plugins/
   until-loop/
     .claude-plugin/plugin.json
     .codex-plugin/plugin.json
-    hooks/                              generated Codex, Claude and guarded Grok recovery hooks
+    .grok-plugin/plugin.json            selects hooks/grok.json for Grok
+    hooks/                              generated Codex, Claude and Grok recovery hooks
     skills/until-loop/                  generated card and runtime resources
 ```
 
@@ -55,8 +56,10 @@ and supplies the [Codex plugin manifest](https://developers.openai.com/plugins/b
 Deterministic generation and the parity check keep the copy aligned with the
 single maintained source. The package contains runtime resources, not the
 development test suite. Claude loads the default `hooks/hooks.json`, which
-retains its SessionStart adapter and adds Grok's guarded recovery entries;
-Codex's manifest selects `hooks/codex.json`. Grok 1.0.62 arms a marker on
+holds only its SessionStart and Stop adapters; Codex's manifest selects
+`hooks/codex.json`; Grok reads `.grok-plugin/plugin.json` first, and its `hooks`
+path selects `hooks/grok.json` in place of the default file (probed on Grok
+1.0.106), so Claude starts no process for Grok's per-tool gate. Grok 1.0.62 arms a marker on
 SessionStart `new`/`load` and PreCompact/PostCompact `manual`/`auto`, then
 delivers the current top frame at its next PreToolUse or normal Stop
 (`end_turn`) gate. Its SessionStart and compaction hooks do not inject model
